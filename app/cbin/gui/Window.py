@@ -192,6 +192,7 @@ def update_orderbook_panel(client, pair):
     asks = data.get("asks", [])
     best_bid = data.get("best_bid")
     best_ask = data.get("best_ask")
+    market_event = data.get("market_event", {})
     spread = (best_ask - best_bid) if (best_bid is not None and best_ask is not None) else None
 
     max_levels = min(max(len(bids), len(asks)), 10)
@@ -215,11 +216,19 @@ def update_orderbook_panel(client, pair):
         "-" if best_ask is None else round(float(best_ask), 5),
         "-" if spread is None else round(float(spread), 5),
     )
+    if market_event.get("active"):
+        event_text = "Market Event: {} ({}s left)".format(
+            market_event.get("name", "Unknown"),
+            market_event.get("remaining_seconds", 0),
+        )
+    else:
+        event_text = "Market Event: Normal"
 
     return html.Div(
         children=[
             html.P("{} Order Book".format(pair), className="orderbook-title"),
             html.P(summary, className="orderbook-summary"),
+            html.P(event_text, className="orderbook-event"),
             html.Table(
                 className="table-orderbook",
                 children=[

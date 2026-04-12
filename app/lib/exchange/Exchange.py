@@ -6,6 +6,7 @@ from lib.models.exchange.Trader import Trader
 from lib.pricer.PricingEngine import PricingEngine
 from lib.exchange.OrderBook import OrderBook
 from lib.exchange.NPCManager import NPCManager
+from lib.exchange.MarketEventManager import MarketEventManager
 import sys
 import os
 
@@ -28,6 +29,7 @@ class Exchange:
         self.pricing_engine = PricingEngine(self.PRODUCT_UNIVERSE)
         self.order_books = {str(pair): OrderBook(str(pair)) for pair in self.PRODUCT_UNIVERSE}
         self.npc_managers = {symbol: NPCManager(book) for symbol, book in self.order_books.items()}
+        self.market_event_managers = {symbol: MarketEventManager(symbol) for symbol in self.order_books}
         self.trading_enabled = True
 
     def start(self):
@@ -46,6 +48,7 @@ class Exchange:
         for product in self.PRODUCT_UNIVERSE.values():
             product.reset_price_history()
         self.pricing_engine = PricingEngine(self.PRODUCT_UNIVERSE)
+        self.market_event_managers = {symbol: MarketEventManager(symbol) for symbol in self.order_books}
         self.pricing_engine.start()
         return True
 
@@ -83,12 +86,15 @@ class Exchange:
         current_time, current_price = self.get_current_price(product_name)
         if current_price is None:
             return None
-        self.npc_managers[book.symbol].update(current_price)
-        passive_fills = book.resolve_crossed_book()
-        if passive_fills:
-            self._record_passive_fills(passive_fills, self.get_product(product_name).get_pair(), current_time)
+        event_state = self._update_book_liquidity(
+            product_name=product_name,
+            book=book,
+            current_time=current_time,
+            current_price=current_price,
+        )
         snapshot = book.snapshot(levels=levels)
         snapshot["current_price"] = current_price
+        snapshot["market_event"] = event_state
         return snapshot
 
     @staticmethod
@@ -134,6 +140,18 @@ class Exchange:
                 trade_time=trade_time,
             )
 
+    def _update_book_liquidity(self, product_name, book, current_time, current_price):
+        event_manager = self.market_event_managers[book.symbol]
+        event_manager.update(current_time)
+        self.npc_managers[book.symbol].update(
+            current_price,
+            liquidity_profile=event_manager.get_liquidity_profile(),
+        )
+        passive_fills = book.resolve_crossed_book()
+        if passive_fills:
+            self._record_passive_fills(passive_fills, self.get_product(product_name).get_pair(), current_time)
+        return event_manager.get_public_state(current_time)
+
     def try_trade(self, trader_id, side, qty, product_name, limit_price=None):
         try:
             if not self.trading_enabled:
@@ -147,10 +165,12 @@ class Exchange:
             book = self.get_order_book(product_name)
             if book is None:
                 return False, 0.0
-            self.npc_managers[book.symbol].update(current_price)
-            passive_fills = book.resolve_crossed_book()
-            if passive_fills:
-                self._record_passive_fills(passive_fills, p.get_pair(), current_time)
+            self._update_book_liquidity(
+                product_name=product_name,
+                book=book,
+                current_time=current_time,
+                current_price=current_price,
+            )
 
             if limit_price is None:
                 execution = book.execute_market(
