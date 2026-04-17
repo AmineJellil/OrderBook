@@ -126,3 +126,9 @@ dmypy.json
 
 # Pyre type checker
 .pyre/
+
+# Runtime data files
+app/traders.txt
+app/trades.txt
+basegame/app/traders.txt
+basegame/app/trades.txt
