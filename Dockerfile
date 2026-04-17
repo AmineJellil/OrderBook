@@ -1,10 +1,10 @@
-FROM python:3.6.8
+FROM python:3.11
 
 COPY /app /app
 WORKDIR /app
-RUN python3 -m pip install -r requirements.txt
+RUN python -m pip install --upgrade pip
+RUN python -m pip install -r requirements.txt
 EXPOSE 443
 EXPOSE 80
-ENV PYTHONPATH "${PYTHONPATH}:app"
-ENTRYPOINT "./wrapper.sh"
+ENTRYPOINT ["./wrapper.sh"]
 

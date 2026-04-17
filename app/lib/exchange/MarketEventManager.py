@@ -42,6 +42,10 @@ class MarketEventManager:
         self._active_start = None
         self._active_end = None
         self._last_tick_seen = None
+        self.control_mode = "random"  # or "manual"
+        self.manual_default_duration = 10
+        self.pending_manual_trigger = None
+        self.mode_locked = False
 
     def _build_catalog(self):
         min_d = self.default_min_duration
@@ -132,20 +136,36 @@ class MarketEventManager:
             return
         self._last_tick_seen = tick_time
 
+        # Expire active event if time has passed
         if self._active_event is not None and tick_time > self._active_end:
             self._clear_event()
 
-        if not self.enabled or self._active_event is not None:
+        if not self.enabled:
             return
 
-        if self._rng.random() > self.event_probability:
+        # If an event is already active, do nothing
+        if self._active_event is not None:
             return
 
-        event = self._pick_event()
-        duration = self._rng.randint(event.min_duration, event.max_duration)
-        self._active_event = event
-        self._active_start = tick_time
-        self._active_end = tick_time + duration - 1
+        # Manual mode: only apply pending triggers
+        if self.control_mode == "manual":
+            if self.pending_manual_trigger is not None:
+                event, duration = self.pending_manual_trigger
+                self._active_event = event
+                self._active_start = tick_time
+                self._active_end = tick_time + duration - 1
+                self.pending_manual_trigger = None
+            return
+
+        # Random mode: use probability to trigger
+        if self.control_mode == "random":
+            if self._rng.random() > self.event_probability:
+                return
+            event = self._pick_event()
+            duration = self._rng.randint(event.min_duration, event.max_duration)
+            self._active_event = event
+            self._active_start = tick_time
+            self._active_end = tick_time + duration - 1
 
     def get_liquidity_profile(self):
         if self._active_event is None:
@@ -168,4 +188,35 @@ class MarketEventManager:
             "name": self._active_event.name,
             "description": self._active_event.description,
             "remaining_seconds": max(0, self._active_end - tick_time + 1),
+        }
+ 
+    def initialize_control_mode(self, mode: str):
+        if self.mode_locked == True:
+            raise RuntimeError("Control mode is locked and cannot be changed.")
+        else :
+            if mode not in {"random", "manual"}:
+                raise ValueError("Invalid control mode. Must be 'random' or 'manual'.")
+            self.control_mode = mode
+            self._clear_event()
+            self.pending_manual_trigger = None
+
+    def request_manual_event(self, event_code: str, duration: int = None):
+        if self.control_mode != "manual":
+            raise RuntimeError("Cannot request manual event when control mode is not 'manual'.")
+        event = next((e for e in self._catalog if e.code == event_code), None)
+        if event is None:
+            raise ValueError(f"Invalid event code: {event_code}")
+        if duration is None:
+            duration = self.manual_default_duration
+        else:
+            duration = max(2, int(duration))
+        self.pending_manual_trigger = (event, duration)
+    
+    def get_control_state(self):
+        return {
+            "control_mode": self.control_mode,
+            "pending_manual_trigger": {
+                "event_code": self.pending_manual_trigger[0].code,
+                "duration": self.pending_manual_trigger[1],
+            } if self.pending_manual_trigger else None
         }

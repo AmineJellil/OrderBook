@@ -289,3 +289,31 @@ class Exchange:
             return self.PRODUCT_UNIVERSE[get_pair(product)].get_price_history()
         except (KeyError, TypeError) as e:
             e.with_traceback(sys.exc_info()[2])
+    
+    def initialize_market_events_mode(self, product, mode):
+        """Initialize the control mode for market events (random or manual)"""
+        pair = get_pair(product)
+        if pair is None:
+            raise ValueError(f"Unknown product: {product}")
+        symbol = str(pair)
+        if symbol not in self.market_event_managers:
+            raise ValueError(f"No market event manager for: {symbol}")
+        self.market_event_managers[symbol].initialize_control_mode(mode)
+        return True
+
+    def trigger_market_event(self, product, event_code=None, duration_seconds=None):
+        """Trigger a manual market event"""
+        pair = get_pair(product)
+        if pair is None:
+            raise ValueError(f"Unknown product: {product}")
+        symbol = str(pair)
+        if symbol not in self.market_event_managers:
+            raise ValueError(f"No market event manager for: {symbol}")
+        
+        manager = self.market_event_managers[symbol]
+        if event_code is None:
+            # If no event_code provided, pick one randomly
+            event_code = manager._pick_event().code
+        
+        manager.request_manual_event(event_code, duration_seconds)
+        return True

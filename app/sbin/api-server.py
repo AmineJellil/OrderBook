@@ -22,6 +22,7 @@ from lib.api.TradingEndpoint import TradingEndpoint
 from lib.api.OrderBookEndpoint import OrderBookEndpoint
 from lib.exchange.Exchange import Exchange
 from apscheduler.schedulers.background import BackgroundScheduler
+from lib.api.MarketEventControlEndPoint import MarketEventControlEndPoint #to control market events from the API
 
 API_VERSION_NUMBER = '1.0'
 API_VERSION_LABEL = 'v1'
@@ -91,6 +92,8 @@ class FlaskApp(object):
                               resource_class_kwargs={'exchange': exchange})
         self.api.add_resource(OrderBookEndpoint, '/orderbook/<string:product>', endpoint='orderbook',
                               resource_class_kwargs={'exchange': exchange})
+        self.api.add_resource(MarketEventControlEndPoint, '/marketEventControl', endpoint='marketEventControl',
+                      resource_class_kwargs={'exchange': exchange})
 
     def run(self, *args, **kwargs):
         self.app.config['PROPAGATE_EXCEPTIONS'] = False
