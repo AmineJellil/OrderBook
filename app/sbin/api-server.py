@@ -3,7 +3,10 @@ from flask_restful import Api
 from flask_restful_swagger import swagger
 import pickle
 import os
+from dotenv import load_dotenv
 
+from lib.db.database import DatabaseManager
+from lib.db.migration import migrate_pickle_to_db
 from lib.api.ResetTradersEndpoint import ResetTradersEndpoint
 from lib.api.CapitalsEndpoint import CapitalsEndpoint
 from lib.api.NormalizedCapitalsEndpoint import NormalizedCapitalsEndpoint
@@ -28,17 +31,29 @@ API_VERSION_NUMBER = '1.0'
 API_VERSION_LABEL = 'v1'
 DATA_PATH = os.getenv("DATA_PATH", "")
 
+# Load environment variables
+load_dotenv()
+
+# Initialize database
+db_manager = DatabaseManager()
+
 def load_exchange():
-    with open(os.path.join(DATA_PATH, 'traders.txt'), 'rb') as infile:
-        traders = pickle.load(infile)
-    with open(os.path.join(DATA_PATH, 'trades.txt'), 'rb') as infile:
-        trades = pickle.load(infile)
+    """Load exchange data from PostgreSQL (with migration from pickle if needed)"""
+    # Try to migrate from pickle files first
+    traders, trades = migrate_pickle_to_db(db_manager, DATA_PATH)
+    
+    if not traders:
+        traders = {}
+    if not trades:
+        trades = []
+    
     return Exchange(traders=traders, trades=trades)
 
 
 try:
     exchange = load_exchange()
-except FileNotFoundError:
+except Exception as e:
+    print(f"Error loading exchange: {e}")
     exchange = Exchange()
 
 
@@ -106,14 +121,48 @@ def run_app(*args, **kwargs):
 
 
 def dump_exchange():
-    print("Saving exchange")
-    pickle.dump(exchange.traders, open(os.path.join(DATA_PATH, 'traders.txt'), 'wb'))
-    pickle.dump(exchange.trades, open(os.path.join(DATA_PATH, 'trades.txt'), 'wb'))
+    """Save exchange data to PostgreSQL"""
+    print("Saving exchange to PostgreSQL")
+    try:
+        session = db_manager.get_session()
+        
+        # Save traders
+        for trader_id, trader in exchange.traders.items():
+            user_name = getattr(trader, '_user_name', 'Unknown')
+            db_manager.save_trader(trader_id, user_name, session)
+        
+        # Save trades
+        for trade in exchange.trades:
+            try:
+                trader_id = trade._trader._traderId
+                side = str(trade._side)
+                qty = trade._qty
+                pair = str(trade._pair)
+                rate = trade._rate
+                time = trade._time
+                
+                db_manager.save_trade(
+                    trader_id=trader_id,
+                    side=side,
+                    quantity=qty,
+                    pair=pair,
+                    rate=rate,
+                    time=time,
+                    session=session
+                )
+            except Exception as e:
+                print(f"Error saving trade: {e}")
+        
+        session.commit()
+        session.close()
+    except Exception as e:
+        print(f"Error saving exchange: {e}")
 
 
 if os.getenv("RESET_SCORE_ON_STARTUP") == "true":
     exchange.reset_traders()
     exchange.reset_trade_history()
+    db_manager.reset_all_data()
     dump_exchange()
 
 scheduler = BackgroundScheduler()
@@ -123,4 +172,4 @@ scheduler.start()
 exchange.start()
 
 if __name__ == '__main__':
-    run_app(debug=False, host='0.0.0.0', port=443)
+    run_app(debug=False, host='0.0.0.0', port=80)

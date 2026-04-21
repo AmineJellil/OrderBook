@@ -1,0 +1,41 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: orderbook_db
+    environment:
+      POSTGRES_USER: orderbook_user
+      POSTGRES_PASSWORD: orderbook_password
+      POSTGRES_DB: orderbook
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orderbook_user"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: orderbook_api
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://orderbook_user:orderbook_password@postgres:5432/orderbook
+      SECRET: Hackathon19
+      API_URL: http://localhost:443
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./app:/app
+    command: python -m sbin.api-server
+
+volumes:
+  postgres_data:
