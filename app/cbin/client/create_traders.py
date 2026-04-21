@@ -3,7 +3,10 @@
 import json
 import requests
 
-URL = "http://20.76.107.117:443"
+# Local development
+URL = "http://localhost:5000"
+# Production
+# URL = "http://20.76.107.117:443"
 
 team_no = 17
 

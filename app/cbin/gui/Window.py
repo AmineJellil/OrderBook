@@ -12,7 +12,7 @@ import os
 # Detailed example at https://dash-gallery.plotly.host/dash-web-trader/ and
 # https://github.com/plotly/dash-sample-apps/tree/master/apps/dash-web-trader
 
-client = Client(os.getenv("API_URL", "http://localhost:443"))
+client = Client(os.getenv("API_URL", "http://localhost:5000"))
 plotter = Plotter(client)
 currencies = client.get_product_list()
 if not currencies:

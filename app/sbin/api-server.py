@@ -22,7 +22,7 @@ from lib.api.TraderEndpoint import TraderEndpoint
 from lib.api.DeleteTraderEndpoint import DeleteTraderEndpoint
 from lib.api.TraderQueryEndpoint import TraderQueryEndpoint
 from lib.api.TradingEndpoint import TradingEndpoint
-from lib.api.OrderBookEndpoint import OrderBookEndpoint
+from lib.api.OrderBookEndpoint import create_orderbook_blueprint
 from lib.exchange.Exchange import Exchange
 from apscheduler.schedulers.background import BackgroundScheduler
 from lib.api.MarketEventControlEndPoint import MarketEventControlEndPoint #to control market events from the API
@@ -105,10 +105,12 @@ class FlaskApp(object):
                               resource_class_kwargs={'exchange': exchange})
         self.api.add_resource(PriceResetEndpoint, '/priceReset', endpoint='resetPrice',
                               resource_class_kwargs={'exchange': exchange})
-        self.api.add_resource(OrderBookEndpoint, '/orderbook/<string:product>', endpoint='orderbook',
-                              resource_class_kwargs={'exchange': exchange})
         self.api.add_resource(MarketEventControlEndPoint, '/marketEventControl', endpoint='marketEventControl',
                       resource_class_kwargs={'exchange': exchange})
+        
+        # Register OrderBook blueprint (uses Flask directly, not Flask-RESTful)
+        orderbook_bp = create_orderbook_blueprint(exchange)
+        self.app.register_blueprint(orderbook_bp)
 
     def run(self, *args, **kwargs):
         self.app.config['PROPAGATE_EXCEPTIONS'] = False

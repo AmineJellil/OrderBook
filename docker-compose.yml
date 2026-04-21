@@ -29,13 +29,28 @@ services:
     environment:
       DATABASE_URL: postgresql://orderbook_user:orderbook_password@postgres:5432/orderbook
       SECRET: Hackathon19
-      API_URL: http://localhost:443
+      API_URL: http://localhost:5000
     ports:
-      - "80:80"
-      - "443:443"
+      - "5000:80"
     volumes:
       - ./app:/app
     command: python -m sbin.api-server
+
+  gui:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: orderbook_gui
+    depends_on:
+      api:
+        condition: service_started
+    environment:
+      API_URL: http://api:80
+    ports:
+      - "80:3000"
+    volumes:
+      - ./app:/app
+    command: python -m cbin.gui.gui-client
 
 volumes:
   postgres_data:

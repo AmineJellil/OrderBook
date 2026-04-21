@@ -1,37 +1,16 @@
-from flask import Response
-from flask_restful import Resource, reqparse
-from flask_restful_swagger import swagger
+from flask import Blueprint, jsonify, request
 
 
-parser = reqparse.RequestParser()
-parser.add_argument('levels', type=int, required=False)
-
-
-class OrderBookEndpoint(Resource):
-    def __init__(self, exchange):
-        self.exchange = exchange
-
-    @swagger.operation(
-        nickname='orderbook',
-        responseMessages=[
-            {"code": 400, "message": "Invalid product"},
-            {"code": 404, "message": "Order book not found"},
-        ],
-        parameters=[
-            {
-                "name": "product",
-                "description": "Currency pair (e.g. EURGBP)",
-                "required": True,
-                "allowMultiple": False,
-                "dataType": "string",
-                "paramType": "path"
-            }
-        ]
-    )
-    def get(self, product):
-        args = parser.parse_args()
-        levels = args.get('levels') or 24
-        snapshot = self.exchange.get_order_book_snapshot(product_name=product, levels=levels)
+def create_orderbook_blueprint(exchange):
+    """Create orderbook blueprint - uses Flask directly, not Flask-RESTful to avoid Content-Type validation"""
+    orderbook_bp = Blueprint('orderbook', __name__)
+    
+    @orderbook_bp.route('/orderbook/<product>')
+    def get_orderbook(product):
+        levels = request.args.get('levels', 24, type=int)
+        snapshot = exchange.get_order_book_snapshot(product_name=product, levels=levels)
         if snapshot is None:
-            return Response('Product not found', status=404, mimetype='application/json')
-        return snapshot
+            return jsonify({"error": "Product not found"}), 404
+        return jsonify(snapshot), 200
+    
+    return orderbook_bp
