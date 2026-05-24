@@ -4,7 +4,7 @@ from flask_restful_swagger import swagger
 
 
 parser = reqparse.RequestParser()
-parser.add_argument('levels', type=int, required=False)
+parser.add_argument('levels', type=int, required=False, location='args')
 
 
 class OrderBookEndpoint(Resource):
